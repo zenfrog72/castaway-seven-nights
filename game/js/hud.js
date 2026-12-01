@@ -1,5 +1,5 @@
 // hud.js — wood-and-parchment HUD: bars, clock, hotbar, craft menu, warnings.
-import { RECIPES, canAfford, costText } from "./crafting.js";
+import { RECIPES, canAfford, costText, placementPoint, validatePlacement } from "./crafting.js";
 import { isNightHour, zoneNameAt } from "./world.js";
 
 export const VIEW_W = 1280;
@@ -304,21 +304,23 @@ export function drawPlacementCard(G, ctx) {
   if (!G.placing) return;
   const recipe = RECIPES.find((r) => r.id === G.placing);
   if (!recipe) return;
-  const wx = G.mouse.active ? G.cam.x + G.mouse.x / G.zoom : G.player.x + G.player.aimX * 90;
-  const wy = G.mouse.active ? G.cam.y + G.mouse.y / G.zoom : G.player.y + G.player.aimY * 70;
-  const sx = (wx - G.cam.x) * G.zoom;
-  const sy = (wy - G.cam.y) * G.zoom;
+  const pt = placementPoint(G);
+  const verdict = validatePlacement(G, G.placing, pt);
+  const sx = (pt.x - G.cam.x) * G.zoom;
+  const sy = (pt.y - G.cam.y) * G.zoom;
   const lines = [
     "BUILD: " + recipe.name,
     recipe.answers,
     "Cost: " + costText(recipe) + (canAfford(G, recipe) ? " ✓" : " — need more"),
+    verdict.ok ? "✓ " + verdict.reason + " — click / E to place" : "✗ " + verdict.reason,
   ];
   ctx.save();
   ctx.font = "bold 17px 'Trebuchet MS', Verdana, sans-serif";
   const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 30;
   const x = Math.max(10, Math.min(VIEW_W - w - 10, sx - w / 2));
-  const y = Math.max(10, sy - 128);
-  parchmentPanel(ctx, x, y, w, 78);
+  // Sit clear above the ghost's stakes so the card never covers them.
+  const y = Math.max(10, sy - 185);
+  parchmentPanel(ctx, x, y, w, 100);
   ctx.textAlign = "left";
   ctx.fillStyle = "#7a2e16";
   ctx.fillText(lines[0], x + 14, y + 24);
@@ -328,6 +330,8 @@ export function drawPlacementCard(G, ctx) {
   ctx.font = "bold 14px 'Trebuchet MS', Verdana, sans-serif";
   ctx.fillStyle = canAfford(G, recipe) ? "#3f7d2c" : "#c92c22";
   ctx.fillText(lines[2], x + 14, y + 66);
+  ctx.fillStyle = verdict.ok ? "#3f7d2c" : "#c92c22";
+  ctx.fillText(lines[3], x + 14, y + 87);
   ctx.restore();
 }
 
@@ -378,8 +382,29 @@ export function drawDangerMarkers(G, ctx) {
     const dist = Math.hypot(t.x - G.player.x, t.y - G.player.y);
     if (dist > 950) continue;
     if (sx > 30 && sx < VIEW_W - 30 && sy > 30 && sy < VIEW_H - 30) continue;
-    const cx = Math.max(36, Math.min(VIEW_W - 36, sx));
-    const cy = Math.max(36, Math.min(VIEW_H - 36, sy));
+    let cx = Math.max(36, Math.min(VIEW_W - 36, sx));
+    let cy = Math.max(36, Math.min(VIEW_H - 36, sy));
+    // Keep the marker (and its label below it) off the HUD panels:
+    // nudge it below the panel it would land on, or above it when
+    // there is no room below.
+    const panels = [
+      [8, 6, 288, 176], [494, 6, 786, 122], [1030, 60, 1272, 220],
+      [944, 402, 1272, 630], [279, 630, 1001, 712], [974, 2, 1272, 68],
+    ];
+    // Repeat until stable: nudging out of one panel can land in the
+    // next (title zone sits directly above the checklist).
+    for (let pass = 0; pass < 4; pass++) {
+      let moved = false;
+      for (const [x0, y0, x1, y1] of panels) {
+        if (cx > x0 - 20 && cx < x1 + 20 && cy > y0 - 20 && cy < y1 + 34) {
+          cy = y1 + 42;
+          if (cy > VIEW_H - 42) cy = y0 - 42;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    cy = Math.max(36, Math.min(VIEW_H - 42, cy));
     const pulse = 0.65 + 0.35 * Math.sin(G.time * 7);
     ctx.globalAlpha = pulse;
     ctx.fillStyle = "#e33224";
@@ -425,6 +450,23 @@ export function drawToast(G, ctx) {
   ctx.fillStyle = "#5a3a10";
   ctx.textAlign = "center";
   ctx.fillText(G.toast, 640, 606);
+  ctx.restore();
+}
+
+export function drawPausedOverlay(G, ctx) {
+  ctx.save();
+  ctx.fillStyle = "rgba(10,16,30,0.55)";
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.textAlign = "center";
+  ctx.font = "bold 54px Georgia, 'Times New Roman', serif";
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = "rgba(30,20,8,0.85)";
+  ctx.strokeText("PAUSED", 640, 330);
+  ctx.fillStyle = "#ffe9a8";
+  ctx.fillText("PAUSED", 640, 330);
+  ctx.font = "bold 20px 'Trebuchet MS', Verdana, sans-serif";
+  ctx.fillStyle = "#fff3d0";
+  ctx.fillText("The island waits. Press P or Esc to resume.", 640, 372);
   ctx.restore();
 }
 

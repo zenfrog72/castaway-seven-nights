@@ -110,15 +110,22 @@ export function drawFx(G, ctx) {
     }
     ctx.restore();
   }
-  // Floating text keeps a fixed screen size at any camera zoom.
+  // Floating text keeps a fixed screen size at any camera zoom, and
+  // is clamped inside the 1280x720 frame so numerals never clip.
   const inv = 1 / (G.zoom || 1);
+  const clampToFrame = (wx, wy) => {
+    const sx = Math.max(56, Math.min(1224, (wx - G.cam.x) * G.zoom));
+    const sy = Math.max(44, Math.min(684, (wy - G.cam.y) * G.zoom));
+    return { x: G.cam.x + sx / G.zoom, y: G.cam.y + sy / G.zoom };
+  };
   ctx.save();
   ctx.textAlign = "center";
   ctx.font = "bold 21px 'Trebuchet MS', Verdana, sans-serif";
   for (const p of G.popups) {
     const a = 1 - p.life / p.maxLife;
+    const at = clampToFrame(p.x, p.y);
     ctx.save();
-    ctx.translate(p.x, p.y);
+    ctx.translate(at.x, at.y);
     ctx.scale(inv, inv);
     ctx.globalAlpha = Math.min(1, a * 1.6);
     ctx.lineWidth = 4;
@@ -131,8 +138,9 @@ export function drawFx(G, ctx) {
   ctx.font = "bold 24px 'Trebuchet MS', Verdana, sans-serif";
   for (const d of G.dmgNums) {
     const a = 1 - d.life / d.maxLife;
+    const at = clampToFrame(d.x, d.y);
     ctx.save();
-    ctx.translate(d.x, d.y);
+    ctx.translate(at.x, at.y);
     ctx.scale(inv, inv);
     ctx.globalAlpha = Math.min(1, a * 1.8);
     ctx.lineWidth = 5;

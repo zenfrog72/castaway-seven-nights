@@ -298,7 +298,7 @@ export function drawWolf(G, ctx, w) {
   const frame = frames ? frames[idx] : null;
   if (frame) {
     if (w.hurtT > 0.15) ctx.filter = "brightness(1.8) saturate(0.3)";
-    drawFrameAtFeet(ctx, frame, w.x, w.y + 10, 128, w.face < 0);
+    drawFrameAtFeet(ctx, frame, w.x, w.y + 10, 132, w.face < 0);
     ctx.filter = "none";
     drawGlowingEyes(G, ctx, w.x + w.face * 46, w.y - 72);
     ctx.restore();
@@ -318,15 +318,15 @@ function drawGlowingEyes(G, ctx, x, y) {
   ctx.restore();
 }
 
-// Code-drawn fallback wolf: long lean body, ~118px nose-to-tail.
+// Code-drawn fallback wolf: long lean body, ~130px nose-to-tail.
 export function drawWolfByHand(G, ctx, w) {
   const running = Math.hypot(w.vx, w.vy) > 30;
   const ph = w.runPh;
   ctx.translate(w.x, w.y);
-  ctx.scale(w.face * 1.42, 1.42);
+  ctx.scale(w.face * 1.48, 1.48);
   const hurt = w.hurtT > 0.15;
-  const fur = hurt ? "#d8c8c0" : "#7d8794";
-  const furDark = hurt ? "#b8a89e" : "#5d6773";
+  const fur = hurt ? "#d8c8c0" : "#87919d";
+  const furDark = hurt ? "#b8a89e" : "#646f7c";
   ctx.strokeStyle = furDark;
   ctx.lineWidth = 7;
   ctx.lineCap = "round";
@@ -348,6 +348,11 @@ export function drawWolfByHand(G, ctx, w) {
   ctx.fill();
   ctx.fillStyle = furDark;
   ctx.beginPath(); ctx.ellipse(-4, -40, 34, 10, 0, Math.PI, Math.PI * 2); ctx.fill();
+  // Pale rim light along the back so the wolf separates from dark
+  // ground and from the boar at small sizes.
+  ctx.strokeStyle = "rgba(225,238,255,0.65)";
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(0, -32, 44 + lungeStretch, 17, 0, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
   ctx.fillStyle = "#aeb8c2";
   ctx.beginPath(); ctx.ellipse(6, -24, 26, 8, 0, 0, Math.PI); ctx.fill();
   // Head with snarl when lunging.
@@ -388,7 +393,7 @@ export function drawBoar(G, ctx, b) {
   const frame = frames ? frames[idx] : null;
   if (frame) {
     if (b.hurtT > 0.15) ctx.filter = "brightness(1.8) saturate(0.3)";
-    drawFrameAtFeet(ctx, frame, b.x, b.y + 10, 130, b.face < 0);
+    drawFrameAtFeet(ctx, frame, b.x, b.y + 10, 134, b.face < 0);
     ctx.filter = "none";
     if (b.state === "telegraph") drawTelegraphMark(ctx, b);
     ctx.restore();
@@ -419,15 +424,15 @@ function drawTelegraphMark(ctx, b) {
   ctx.restore();
 }
 
-// Code-drawn fallback bramble boar: low, bulky, tusked, ~120px long.
+// Code-drawn fallback bramble boar: low, bulky, tusked, ~132px long.
 export function drawBoarByHand(G, ctx, b) {
   const charging = b.state === "charge";
   const pawing = b.state === "telegraph";
   ctx.translate(b.x, b.y);
-  ctx.scale(b.face * 1.42, 1.42);
+  ctx.scale(b.face * 1.48, 1.48);
   const hurt = b.hurtT > 0.15;
-  const fur = hurt ? "#c9a893" : "#5d4630";
-  const furDark = hurt ? "#a8876e" : "#43301f";
+  const fur = hurt ? "#c9a893" : "#7d5f40";
+  const furDark = hurt ? "#a8876e" : "#573f28";
   const headDrop = charging || pawing ? 10 : 0;
   const ph = b.runPh;
   ctx.strokeStyle = furDark;
@@ -456,8 +461,13 @@ export function drawBoarByHand(G, ctx, b) {
     ctx.lineTo(bx + 6, by + 8);
     ctx.closePath(); ctx.fill();
   }
-  ctx.fillStyle = "rgba(255,235,200,0.14)";
+  ctx.fillStyle = "rgba(255,235,200,0.22)";
   ctx.beginPath(); ctx.ellipse(-6, -44, 30, 10, 0, Math.PI, Math.PI * 2); ctx.fill();
+  // Warm rim light on the bristle ridge: keeps the boar readable as
+  // its own silhouette against night ground and the wolf behind it.
+  ctx.strokeStyle = "rgba(255,214,150,0.7)";
+  ctx.lineWidth = 3.2;
+  ctx.beginPath(); ctx.ellipse(-2, -34, 48, 24, 0, Math.PI * 1.12, Math.PI * 1.9); ctx.stroke();
   // Head low, tusks forward.
   const hx = 44, hy = -30 + headDrop;
   ctx.fillStyle = fur;

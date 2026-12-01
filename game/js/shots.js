@@ -9,6 +9,9 @@ function clearArea(G, cx, cy, radius) {
   G.trees = G.trees.filter((t) => !near(t.x, t.y));
   G.rocks = G.rocks.filter((r) => !near(r.x, r.y));
   G.bushes = G.bushes.filter((b) => !near(b.x, b.y));
+  // Keep staged subjects off stray tufts and decor, too.
+  G.grassTufts = G.grassTufts.filter((g) => !near(g.x, g.y));
+  G.decor = G.decor.filter((d) => !near(d.x, d.y));
 }
 
 function setCamera(G, focusX, focusY, zoom) {
@@ -101,30 +104,42 @@ export function stageShot(G, shot) {
 // lunging wolf beside the campfire; pack circling; base behind.
 function stageSpearAtDusk(G) {
   G.day = 3;
-  G.hour = 18.9;
+  // 19:24 — past the 19:00 nightfall, so the clock reads "Night 3"
+  // in agreement with the banner.
+  G.hour = 19.4;
   G.weather = "clear";
   clearArea(G, CAMP.x, CAMP.y, 400);
-  G.fires = [{ x: CAMP.x - 150, y: CAMP.y + 30, fuel: 240, seed: 3 }];
-  G.shelters = [{ x: CAMP.x + 120, y: CAMP.y + 10 }];
-  G.walls = [{ x: CAMP.x - 40, y: CAMP.y + 85, w: 88, h: 26, hp: 50, maxHp: 50 }];
-  G.collectors = [{ x: CAMP.x + 200, y: CAMP.y + 70, water: 1 }];
-  addTree(G, CAMP.x - 280, CAMP.y - 120, "tree");
-  addTree(G, CAMP.x + 290, CAMP.y - 140, "palm");
-  addTree(G, CAMP.x + 260, CAMP.y + 140, "tree");
-  G.bushes.push({ x: CAMP.x - 230, y: CAMP.y + 110, berries: 3, regrowT: 0, seed: 5 });
-  G.rocks.push({ x: CAMP.x + 300, y: CAMP.y + 30, hp: 5, maxHp: 5, seed: 4, mined: false, respawnT: 0 });
+  // Fire between the lunging wolf and the survivor, flame in clear
+  // view; shelter roof layered above the hurt wolf's back.
+  G.fires = [{ x: CAMP.x - 95, y: CAMP.y + 55, fuel: 240, seed: 3 }];
+  G.shelters = [{ x: CAMP.x + 150, y: CAMP.y - 30 }];
+  // Wall beside the survivor, low in frame: built proof without
+  // covering his legs or the flame.
+  G.walls = [{ x: CAMP.x - 155, y: CAMP.y + 100, w: 88, h: 26, hp: 50, maxHp: 50 }];
+  G.collectors = [];
+  addTree(G, CAMP.x - 170, CAMP.y - 130, "tree");
+  addTree(G, CAMP.x + 230, CAMP.y - 120, "palm");
+  addTree(G, CAMP.x + 190, CAMP.y + 50, "tree");
+  G.bushes.push({ x: CAMP.x - 175, y: CAMP.y + 35, berries: 3, regrowT: 0, seed: 5 });
+  G.rocks.push({ x: CAMP.x + 210, y: CAMP.y - 60, hp: 5, maxHp: 5, seed: 4, mined: false, respawnT: 0 });
   setSurvivor(G, CAMP.x - 60, CAMP.y + 40, { hp: 72, hunger: 58, thirst: 64, stamina: 81, spear: true, face: 1 });
   setInventory(G, { wood: 9, stone: 5, fiber: 7, berries: 3, rawMeat: 2, cookedMeat: 1 });
   G.player.swingT = 0.2;
   G.player.swingKind = "spear";
-  addWolfAt(G, CAMP.x + 55, CAMP.y + 30, -1, "hurt", 23);
-  addWolfAt(G, CAMP.x - 250, CAMP.y + 90, 1, "lunge");
-  addWolfAt(G, CAMP.x + 340, CAMP.y + 0, -1, "circle");
+  // Hurt wolf low-right so its head and eyes clear the survivor and
+  // meet the spear tip.
+  addWolfAt(G, CAMP.x + 95, CAMP.y + 55, -1, "hurt", 23);
+  addWolfAt(G, CAMP.x - 195, CAMP.y - 5, 1, "lunge");
+  // Third wolf off-frame top-right; its edge marker lands clear of
+  // the CRAFT & BUILD panel (markers also avoid panels in hud.js).
+  addWolfAt(G, CAMP.x + 340, CAMP.y - 120, -1, "circle");
   spawnHitSparks(G, CAMP.x + 32, CAMP.y + 2);
-  spawnDamageNumber(G, CAMP.x + 58, CAMP.y - 6, 19);
+  spawnDamageNumber(G, CAMP.x + 65, CAMP.y + 10, 19);
   spawnPickupPopup(G, CAMP.x - 120, CAMP.y - 10, "Spear hit!", "#ffe9a8");
   G.stats.wolvesDriven = 2;
-  setCamera(G, CAMP.x + 15, CAMP.y - 25, 2.3);
+  // Focused high so the survivor's head clears the banner and his
+  // full height reads over half the frame.
+  setCamera(G, CAMP.x + 5, CAMP.y - 52, 2.75);
   showBanner(G, "NIGHT 3 — THE PACK IS HUNTING", "Ember Cove · 2/3 wolves driven off · stay in the firelight", 99);
   G.bannerT = 99;
 }
@@ -138,38 +153,48 @@ function stageBuildMenu(G) {
   const bx = 720, by = 400;
   clearArea(G, bx, by, 400);
   G.fires = [{ x: bx - 40, y: by + 70, fuel: 160, seed: 5 }];
-  G.shelters = [{ x: bx + 230, y: by - 70 }];
+  // Shelter fully clear of the RESCUE PLAN panel and the banner.
+  G.shelters = [{ x: bx + 185, y: by + 35 }];
   G.walls = [];
   G.collectors = [];
   addTree(G, bx - 170, by + 36, "tree", 3);
   addTree(G, bx - 320, by - 150, "tree");
-  addTree(G, bx + 330, by - 160, "tree");
+  addTree(G, bx + 290, by - 130, "tree");
   addTree(G, bx - 280, by + 140, "palm");
   addTree(G, bx + 80, by - 220, "tree");
   G.bushes.push({ x: bx - 160, y: by + 140, berries: 3, regrowT: 0, seed: 6 });
-  G.rocks.push({ x: bx + 300, y: by + 120, hp: 5, maxHp: 5, seed: 8, mined: false, respawnT: 0 });
-  setSurvivor(G, bx - 105, by + 85, { hp: 96, hunger: 78, thirst: 82, stamina: 94, spear: false, face: -1 });
-  setInventory(G, { wood: 11, stone: 4, fiber: 5, berries: 2, rawMeat: 0, cookedMeat: 0 });
+  G.rocks.push({ x: bx + 260, y: by - 70, hp: 5, maxHp: 5, seed: 8, mined: false, respawnT: 0 });
+  // Spear already crafted, so the objective line reads "Build
+  // Palisade" — exactly what the ghost is doing.
+  setSurvivor(G, bx - 105, by + 85, { hp: 96, hunger: 78, thirst: 82, stamina: 94, spear: true, face: -1 });
+  // Hunted and cooked proof in the hotbar: no zero slots.
+  setInventory(G, { wood: 11, stone: 4, fiber: 5, berries: 2, rawMeat: 2, cookedMeat: 1 });
+  G.stats.mealsCooked = 1;
   G.player.swingT = 0.16;
   G.player.swingKind = "chop";
   spawnWoodChips(G, bx - 170, by - 6, -1);
   spawnWoodChips(G, bx - 162, by + 8, -1);
-  spawnPickupPopup(G, bx - 150, by - 80, "+2 Wood", "#ffd9a8");
-  addRabbitAt(G, bx + 30, by + 10, "alert");
-  addRabbitAt(G, bx + 250, by + 70, "nibble");
+  spawnPickupPopup(G, bx - 185, by - 45, "+2 Wood", "#ffd9a8");
+  addRabbitAt(G, bx + 25, by + 55, "alert");
+  addRabbitAt(G, bx + 180, by + 160, "nibble");
   if (G.birds.length > 1) {
     G.birds[0].x = bx - 120; G.birds[0].y = by - 140; G.birds[0].ph = 2.2;
     G.birds[1].x = bx + 180; G.birds[1].y = by - 160; G.birds[1].ph = 4.1;
   }
-  setCamera(G, bx + 10, by + 30, 1.55);
+  setCamera(G, bx + 10, by + 5, 1.55);
   G.placing = "palisade";
   G.mouse.active = true;
-  const ghostX = bx + 120, ghostY = by + 130;
+  G.mouse.lastMoveT = G.time;
+  // A valid spot: within reach, clear of the shelter and the fire,
+  // so the ghost rings green and the BUILD card reads "Good spot".
+  const ghostX = bx + 100, ghostY = by + 140;
   G.mouse.x = (ghostX - G.cam.x) * G.zoom;
   G.mouse.y = (ghostY - G.cam.y) * G.zoom;
   G.player.aimX = 1;
   G.player.aimY = 0.4;
-  G.prompt = "Click / E: place · Esc: cancel";
+  // No floating prompt over the chop: the BUILD card carries the
+  // placement instruction.
+  G.prompt = "";
   showBanner(G, "PINEWOOD EDGE — DAY 2", "Gather → craft → build before dark", 99);
   G.bannerT = 99;
 }
@@ -182,36 +207,41 @@ function stageStormDefense(G) {
   G.weather = "storm";
   G.lightningFlash = 0.35;
   clearArea(G, CAMP.x, CAMP.y, 400);
-  G.fires = [{ x: CAMP.x + 40, y: CAMP.y - 20, fuel: 90, seed: 7 }];
-  G.shelters = [{ x: CAMP.x + 90, y: CAMP.y - 130 }];
+  // Fire close enough that its light reaches the boar at the wall.
+  G.fires = [{ x: CAMP.x - 15, y: CAMP.y - 25, fuel: 90, seed: 7 }];
+  G.shelters = [{ x: CAMP.x + 50, y: CAMP.y - 60 }];
   G.walls = [
-    { x: CAMP.x - 150, y: CAMP.y + 56, w: 88, h: 26, hp: 34, maxHp: 50 },
-    { x: CAMP.x - 62, y: CAMP.y + 56, w: 88, h: 26, hp: 50, maxHp: 50 },
+    { x: CAMP.x - 115, y: CAMP.y + 56, w: 88, h: 26, hp: 34, maxHp: 50 },
+    { x: CAMP.x - 27, y: CAMP.y + 56, w: 88, h: 26, hp: 50, maxHp: 50 },
   ];
-  G.collectors = [{ x: CAMP.x + 30, y: CAMP.y + 85, water: 3 }];
+  G.collectors = [{ x: CAMP.x - 90, y: CAMP.y + 25, water: 3 }];
   addTree(G, CAMP.x - 300, CAMP.y - 140, "tree");
-  addTree(G, CAMP.x + 290, CAMP.y - 170, "palm");
-  addTree(G, CAMP.x + 270, CAMP.y + 140, "tree");
-  G.bushes.push({ x: CAMP.x - 250, y: CAMP.y + 120, berries: 2, regrowT: 0, seed: 5 });
-  setSurvivor(G, CAMP.x - 40, CAMP.y + 30, { hp: 63, hunger: 47, thirst: 58, stamina: 69, spear: true, torch: true, face: -1 });
+  addTree(G, CAMP.x + 100, CAMP.y - 120, "palm");
+  addTree(G, CAMP.x - 200, CAMP.y - 120, "tree");
+  setSurvivor(G, CAMP.x - 40, CAMP.y + 0, { hp: 63, hunger: 47, thirst: 58, stamina: 69, spear: true, torch: true, face: -1 });
   setInventory(G, { wood: 14, stone: 6, fiber: 8, berries: 2, rawMeat: 2, cookedMeat: 2 });
   G.player.swingT = 0.2;
   G.player.swingKind = "spear";
   G.boars.push({
-    x: CAMP.x - 226, y: CAMP.y + 62, vx: 430, vy: 0, face: 1,
+    x: CAMP.x - 210, y: CAMP.y + 15, vx: 430, vy: 0, face: 1,
     hp: 52, maxHp: 70, state: "charge", wanderT: 0, telegraphT: 0,
     chargeT: 0.35, chargeDx: 1, chargeDy: 0.04, restT: 0, runPh: 4.2,
     hurtT: 0, kbX: 0, kbY: 0, dead: false, snortT: 0,
   });
-  addWolfAt(G, CAMP.x - 230, CAMP.y + 10, 1, "circle");
-  addWolfAt(G, CAMP.x + 185, CAMP.y - 30, -1, "circle");
-  spawnParticles(G, CAMP.x - 196, CAMP.y + 34, 12, { color: "#b07a3f", speed: 190, gravity: 420, kind: "chip", size: 5 });
-  spawnHitSparks(G, CAMP.x - 190, CAMP.y + 40);
-  spawnDamageNumber(G, CAMP.x - 228, CAMP.y + 6, 16, "#ffb38a");
+  // Left wolf high and clear of the boar so the two read as separate
+  // silhouettes; right wolf at the firelight edge, eyes in frame.
+  addWolfAt(G, CAMP.x - 245, CAMP.y - 60, 1, "circle");
+  addWolfAt(G, CAMP.x + 115, CAMP.y - 30, -1, "circle");
+  spawnParticles(G, CAMP.x - 155, CAMP.y + 15, 12, { color: "#b07a3f", speed: 190, gravity: 420, kind: "chip", size: 5 });
+  spawnHitSparks(G, CAMP.x - 155, CAMP.y + 20);
+  // Numeral well inside the frame (fx also clamps floating text).
+  spawnDamageNumber(G, CAMP.x - 175, CAMP.y - 15, 16, "#ffb38a");
   spawnPickupPopup(G, CAMP.x - 120, CAMP.y - 20, "Palisade holds!", "#ffd76a");
   G.stats.boarsRepelled = 3;
   G.stats.wolvesDriven = 5;
-  setCamera(G, CAMP.x - 30, CAMP.y - 40, 2.5);
+  // Focused high: survivor head clears the banner, boar and wolf
+  // stack as two separate silhouettes on the left.
+  setCamera(G, CAMP.x - 85, CAMP.y - 95, 2.85);
   showBanner(G, "STORM — FIRE BURNS FASTER", "Night 4 · Ember Cove — hold the palisade!", 99);
   G.bannerT = 99;
 }
@@ -226,21 +256,27 @@ function stageRescueDawn(G) {
   const sx = 1180, sy = 1290;
   clearArea(G, sx, sy, 380);
   G.fires = [{ x: sx + 40, y: sy + 120, fuel: 180, seed: 4 }];
-  G.shelters = [{ x: sx - 120, y: sy - 200 }];
+  // Shelter above the progress card, fully visible.
+  G.shelters = [{ x: sx - 135, y: sy - 115 }];
   G.walls = [
     { x: sx - 20, y: sy + 50, w: 88, h: 26, hp: 50, maxHp: 50 },
-    { x: sx + 68, y: sy + 50, w: 88, h: 26, hp: 42, maxHp: 50 },
+    // Damaged wall shifted right/down so its WALL label clears the
+    // survivor's waving hand.
+    { x: sx + 95, y: sy + 65, w: 88, h: 26, hp: 42, maxHp: 50 },
   ];
-  G.collectors = [{ x: sx - 90, y: sy + 110, water: 2 }];
-  G.signalFire = { x: sx + 150, y: sy - 60, lit: true, fuel: 300 };
+  G.collectors = [{ x: sx - 70, y: sy + 135, water: 2 }];
+  // Signal far enough right that its smoke column clears the clock.
+  G.signalFire = { x: sx + 190, y: sy - 60, lit: true, fuel: 300 };
   addTree(G, sx - 340, sy - 190, "palm");
   addTree(G, sx + 310, sy - 170, "palm");
-  addTree(G, sx - 60, sy - 240, "tree");
-  G.bushes.push({ x: sx + 260, y: sy + 30, berries: 3, regrowT: 0, seed: 9 });
+  addTree(G, sx - 30, sy - 180, "tree");
+  G.bushes.push({ x: sx + 240, y: sy + 10, berries: 3, regrowT: 0, seed: 9 });
   setSurvivor(G, sx + 10, sy + 80, { hp: 84, hunger: 66, thirst: 71, stamina: 88, spear: true, face: 1, waving: true });
   setInventory(G, { wood: 6, stone: 3, fiber: 4, berries: 2, rawMeat: 0, cookedMeat: 1 });
-  G.boat = { x: sx + 220, y: 1478 };
-  addRabbitAt(G, sx - 150, sy + 120, "nibble");
+  // The boat in open water left of the CRAFT & BUILD panel, on the
+  // survivor's sightline, big enough to read at thumbnail size.
+  G.boat = { x: sx - 140, y: 1468, scale: 1.2 };
+  addRabbitAt(G, sx + 165, sy + 145, "nibble");
   if (G.birds.length > 1) {
     G.birds[0].x = sx - 200; G.birds[0].y = sy - 160; G.birds[0].ph = 1.4;
     G.birds[1].x = sx + 240; G.birds[1].y = sy - 200; G.birds[1].ph = 3.3;

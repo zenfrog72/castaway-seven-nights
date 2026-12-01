@@ -3,8 +3,8 @@ import { loadAllArt, Art } from "./art.js";
 import { generateIsland, updateWorld, drawGround, drawGroundDecor, drawTree, drawRock, drawBush, drawSkyLife, drawFireflies, isNightHour, darknessLevel, zoneNameAt, CAMP, POND, WORLD_W, WORLD_H } from "./world.js";
 import { createPlayer, updatePlayerMovement, updatePlayerStats, eatBestFood, drinkWater, drawPlayer } from "./player.js";
 import { spawnWolfPack, spawnBoar, spawnRabbits, updateWolves, updateBoars, updateRabbits, damageCreature, drawWolf, drawBoar, drawRabbit } from "./creatures.js";
-import { craftRecipe, placeStructure, cookMeatAtFire, updateStructures, drawFire, drawShelter, drawPalisade, drawCollector, drawSignalFire, drawPlacementGhost, RECIPES } from "./crafting.js";
-import { drawHud, showToast, showBanner, drawProgressCard, hotbarSlotRect, craftButtonRect, VIEW_W, VIEW_H } from "./hud.js";
+import { craftRecipe, placeStructure, cookMeatAtFire, demolishNearest, validatePlacement, updateStructures, drawFire, drawShelter, drawPalisade, drawCollector, drawSignalFire, drawPlacementGhost, RECIPES } from "./crafting.js";
+import { drawHud, showToast, showBanner, drawProgressCard, drawPausedOverlay, hotbarSlotRect, craftButtonRect, VIEW_W, VIEW_H } from "./hud.js";
 import { updateFx, drawFx, spawnWoodChips, spawnStoneSparks, spawnPickupPopup, addScreenShake } from "./fx.js";
 import { ensureAudio, toggleMute, isMuted, playChop, playMine, playPickup, playNightSting, playDawnChime, playThunder, playWinJingle, playLoseTone, playFireWhoosh } from "./audio.js";
 import { stageShot } from "./shots.js";
@@ -40,7 +40,8 @@ export function createGameState(seed) {
     progressCard: false,
     cam: { x: CAMP.x - VIEW_W / 2, y: CAMP.y - VIEW_H / 2 },
     keys: {},
-    mouse: { x: VIEW_W / 2, y: VIEW_H / 2, active: false, down: false },
+    paused: false,
+    mouse: { x: VIEW_W / 2, y: VIEW_H / 2, active: false, down: false, lastMoveT: -99 },
     placing: null,
     prompt: "",
     toast: "", toastT: 0,
@@ -130,9 +131,13 @@ export function updateClockAndWeather(G, dt) {
 function nearestInteractable(G) {
   const p = G.player;
   let best = null;
-  const consider = (kind, obj, x, y, label, range) => {
+  // Weighted distance: the unlit Signal Fire counts at 0.3x so lighting
+  // it outranks feeding a lit campfire when both are in range — the
+  // win-critical action must never lose to fire-tending.
+  const consider = (kind, obj, x, y, label, range, weight) => {
     const d = Math.hypot(p.x - x, p.y - y);
-    if (d <= range && (!best || d < best.d)) best = { kind, obj, x, y, label, d };
+    const wd = d * (weight || 1);
+    if (d <= range && (!best || wd < best.d)) best = { kind, obj, x, y, label, d: wd };
   };
   for (const t of G.trees) if (!t.felled) consider("tree", t, t.x, t.y, p.hasAxe ? "E: Chop tree" : "E: Chop (slow — craft an axe)", 96);
   for (const r of G.rocks) if (!r.mined) consider("rock", r, r.x, r.y, "E: Mine stone", 92);
@@ -143,7 +148,7 @@ function nearestInteractable(G) {
     else consider("fireOut", f, f.x, f.y, G.inv.wood > 0 ? "E: Relight fire (1 Wood)" : "Fire out — need Wood", 104);
   }
   for (const c of G.collectors) consider("collector", c, c.x, c.y, c.water >= 1 ? "E: Drink rain water" : "Collector: " + Math.floor(c.water) + "/3 — wait for rain", 92);
-  if (G.signalFire && !G.signalFire.lit) consider("signal", G.signalFire, G.signalFire.x, G.signalFire.y, "E: Light the Signal Fire!", 130);
+  if (G.signalFire && !G.signalFire.lit) consider("signal", G.signalFire, G.signalFire.x, G.signalFire.y, "E: Light the Signal Fire!", 130, 0.3);
   // Pond: distance to the water's edge, so it never hijacks nearby nodes.
   const pondEdge = Math.hypot((p.x - POND.x) / (POND.rx + 30), (p.y - POND.y) / (POND.ry + 30));
   if (pondEdge < 1.35) {
@@ -245,6 +250,27 @@ export function doInteract(G) {
 export function doAttack(G) {
   const p = G.player;
   if (p.dead || G.over || p.attackCd > 0) return;
+  // Keyboard-only fighting: with a stale pointer, snap the swing onto
+  // the nearest threat in reach instead of the parked cursor.
+  const mouseFresh = G.mouse.active && (G.time - (G.mouse.lastMoveT || 0)) < 2.0;
+  if (!mouseFresh) {
+    const reach = (p.hasSpear ? 104 : 78) + 34;
+    let threat = null, threatD = reach;
+    const scan = (c) => {
+      if (c.dead) return;
+      const d = Math.hypot(c.x - p.x, c.y - p.y);
+      if (d < threatD) { threatD = d; threat = c; }
+    };
+    for (const w of G.wolves) scan(w);
+    for (const b of G.boars) scan(b);
+    for (const r of G.rabbits) scan(r);
+    if (threat) {
+      const dx = threat.x - p.x, dy = threat.y - p.y;
+      const d = Math.hypot(dx, dy) || 1;
+      p.aimX = dx / d; p.aimY = dy / d;
+      if (Math.abs(dx) > 6) p.face = dx > 0 ? 1 : -1;
+    }
+  }
   p.attackCd = 0.36;
   p.swingT = 0.32;
   p.swingKind = p.hasSpear ? "spear" : "chop";
@@ -289,7 +315,7 @@ export function updateCamera(G, dt) {
 }
 
 export function stepGame(G, dt) {
-  if (!G.started || G.over) return;
+  if (!G.started || G.over || G.paused) return;
   G.time += dt;
   updateClockAndWeather(G, dt);
   updatePlayerMovement(G, dt);
@@ -303,6 +329,16 @@ export function stepGame(G, dt) {
   updateCamera(G, dt);
   const it = nearestInteractable(G);
   G.prompt = G.placing ? "Click / E: place · Esc: cancel" : it ? it.label : "";
+  if (G.over) {
+    // The end screen stands alone: no stale toast, banner or prompt
+    // frozen underneath it.
+    G.toast = "";
+    G.toastT = 0;
+    G.banner = null;
+    G.bannerT = 0;
+    G.prompt = "";
+    G.popups = [];
+  }
   if (G.over && !G.won && !G.losePlayed) { G.losePlayed = true; playLoseTone(); }
 }
 
@@ -435,6 +471,8 @@ export function drawRescueBoat(G, ctx) {
   const b = G.boat;
   ctx.save();
   ctx.translate(b.x, b.y + Math.sin(G.time * 1.4) * 3);
+  const bs = b.scale || 1;
+  ctx.scale(bs, bs);
   ctx.fillStyle = "rgba(255,255,255,0.35)";
   ctx.beginPath(); ctx.ellipse(-70, 16, 60, 7, 0, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(80, 18, 46, 6, 0, 0, Math.PI * 2); ctx.fill();
@@ -494,7 +532,8 @@ function drawTitleScreen(G, ctx) {
     "Wolves fear firelight. Boars smash through — build palisades.",
     "Stockpile, raise the Signal Fire, and be rescued at dawn.",
     "",
-    "WASD move · E gather · Space attack · 1-8 craft · Q eat · Shift sprint",
+    "WASD move · E gather · Space attack · 1-8 craft · Q eat · C cook · Shift sprint",
+    "P pause · X demolish · M mute",
   ];
   lines.forEach((line, i) => ctx.fillText(line, 640, 300 + i * 30));
   ctx.font = "bold 26px 'Trebuchet MS', Verdana, sans-serif";
@@ -544,12 +583,16 @@ export function renderGame(G, ctx) {
   drawHud(G, ctx);
   if (G.progressCard && !G.over) drawProgressCard(G, ctx);
   if (G.over) drawEndScreen(G, ctx);
+  else if (G.paused) drawPausedOverlay(G, ctx);
 }
 
 function restartGame() {
   const fresh = createGameState(7);
   for (const k of Object.keys(fresh)) G[k] = fresh[k];
   G.started = true;
+  // Mute lives in the audio module and survives the restart; mirror it
+  // so the HUD and the next M press agree with what the player hears.
+  G.muted = isMuted();
   showToast(G, "Day 1 — gather wood, stone and fiber!", 4);
 }
 
@@ -566,6 +609,7 @@ canvas.addEventListener("mousemove", (evt) => {
   G.mouse.x = pt.x;
   G.mouse.y = pt.y;
   G.mouse.active = true;
+  G.mouse.lastMoveT = G.time;
 });
 
 canvas.addEventListener("mousedown", (evt) => {
@@ -574,9 +618,10 @@ canvas.addEventListener("mousedown", (evt) => {
   G.mouse.x = pt.x;
   G.mouse.y = pt.y;
   G.mouse.active = true;
+  G.mouse.lastMoveT = G.time;
   G.mouse.down = true;
   if (!G.started) { G.started = true; showToast(G, "Day 1 — gather wood, stone and fiber!", 4); return; }
-  if (G.over) return;
+  if (G.over || G.paused) return;
   // Craft buttons.
   for (let i = 0; i < RECIPES.length; i++) {
     const r = craftButtonRect(i);
@@ -613,6 +658,19 @@ window.addEventListener("keydown", (evt) => {
     if (key === "enter") restartGame();
     return;
   }
+  if (key === "p") {
+    G.paused = !G.paused;
+    return;
+  }
+  if (key === "escape") {
+    if (G.paused) G.paused = false;
+    else G.placing = null;
+    return;
+  }
+  if (G.paused) {
+    if (key === "m") G.muted = toggleMute();
+    return;
+  }
   if (key === "e") {
     if (G.placing) placeStructure(G);
     else doInteract(G);
@@ -622,10 +680,10 @@ window.addEventListener("keydown", (evt) => {
     eatBestFood(G);
   } else if (key === "c") {
     cookMeatAtFire(G);
+  } else if (key === "x") {
+    demolishNearest(G);
   } else if (key === "m") {
     G.muted = toggleMute();
-  } else if (key === "escape") {
-    G.placing = null;
   } else if (key >= "1" && key <= "8") {
     craftRecipe(G, RECIPES[Number(key) - 1].id);
   }
@@ -685,6 +743,16 @@ window.__castaway = {
   attack: () => doAttack(G),
   craft: (id) => craftRecipe(G, id),
   place: () => placeStructure(G),
+  demolish: () => demolishNearest(G),
+  validate: (id, x, y) => validatePlacement(G, id, { x, y }),
+  placeAt: (x, y) => {
+    G.mouse.active = true;
+    G.mouse.lastMoveT = G.time;
+    G.mouse.x = (x - G.cam.x) * G.zoom;
+    G.mouse.y = (y - G.cam.y) * G.zoom;
+    return placeStructure(G);
+  },
+  togglePause: () => { G.paused = !G.paused; return G.paused; },
   eat: () => eatBestFood(G),
   cook: () => cookMeatAtFire(G),
   start: () => { G.started = true; },

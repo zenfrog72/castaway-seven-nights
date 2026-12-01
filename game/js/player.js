@@ -50,13 +50,32 @@ export function updatePlayerMovement(G, dt) {
     p.vx = 0; p.vy = 0;
     p.stamina = Math.min(100, p.stamina + dt * 14);
   }
-  // Mouse aim overrides facing when the pointer is in use.
-  if (G.mouse.active) {
+  // Aim priority: movement keys first; the pointer only while it is
+  // actively moving (a parked cursor must not trap keyboard fighters);
+  // otherwise the nearest threat in reach, else the facing stays.
+  const mouseFresh = G.mouse.active && (G.time - (G.mouse.lastMoveT || 0)) < 2.0;
+  if (!p.moving && mouseFresh) {
     const wx = G.cam.x + G.mouse.x / G.zoom;
     const wy = G.cam.y + G.mouse.y / G.zoom;
     const dx = wx - p.x, dy = wy - p.y;
     const d = Math.hypot(dx, dy);
     if (d > 24) { p.aimX = dx / d; p.aimY = dy / d; if (Math.abs(dx) > 8) p.face = dx > 0 ? 1 : -1; }
+  } else if (!p.moving) {
+    let threat = null, threatD = 190;
+    const scan = (c) => {
+      if (c.dead) return;
+      const d = Math.hypot(c.x - p.x, c.y - p.y);
+      if (d < threatD) { threatD = d; threat = c; }
+    };
+    for (const w of G.wolves) scan(w);
+    for (const b of G.boars) scan(b);
+    for (const r of G.rabbits) scan(r);
+    if (threat) {
+      const dx = threat.x - p.x, dy = threat.y - p.y;
+      const d = Math.hypot(dx, dy) || 1;
+      p.aimX = dx / d; p.aimY = dy / d;
+      if (Math.abs(dx) > 6) p.face = dx > 0 ? 1 : -1;
+    }
   }
   p.x += (p.vx + p.kbX) * dt;
   p.y += (p.vy + p.kbY) * dt;
@@ -227,7 +246,7 @@ export function drawPlayer(G, ctx) {
   const frame = frames ? frames[playerFrameIndex(G)] : null;
   if (frame) {
     if (p.hurtT > 0.3) ctx.filter = "brightness(1.7) saturate(0.4)";
-    drawFrameAtFeet(ctx, frame, p.x, p.y + 8, 108, p.face < 0);
+    drawFrameAtFeet(ctx, frame, p.x, p.y + 8, 130, p.face < 0);
     ctx.filter = "none";
     if (p.torchT > 0) drawHeldTorch(G, ctx, p.x + p.face * 34, p.y - 46);
     ctx.restore();
@@ -253,7 +272,7 @@ function drawHeldTorch(G, ctx, x, y) {
   ctx.restore();
 }
 
-// Code-drawn fallback survivor, ~76px tall: teal shirt, khaki shorts,
+// Code-drawn fallback survivor, ~124px tall: teal shirt, khaki shorts,
 // orange backpack, walk cycle, axe chop, spear thrust, eat, hurt flash.
 export function drawCastawayByHand(G, ctx) {
   const p = G.player;
@@ -261,7 +280,7 @@ export function drawCastawayByHand(G, ctx) {
   const skin = hurt ? "#ffb0a0" : "#c98a5e";
   const shirt = hurt ? "#ff8a7a" : "#1f8a8a";
   ctx.translate(p.x, p.y);
-  ctx.scale(p.face * 1.34, 1.34);
+  ctx.scale(p.face * 1.6, 1.6);
   const bob = p.moving ? Math.abs(Math.sin(p.walkPh)) * 3 : Math.sin(G.time * 2) * 0.8;
   const legSwing = p.moving ? Math.sin(p.walkPh) * 9 : 0;
   ctx.translate(0, -bob);

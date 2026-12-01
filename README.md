@@ -21,6 +21,12 @@ Open `game/index.html` in a desktop browser. No build step, no network.
 - **1–8 or click** — craft and build (Stone Axe, Spear, Campfire, Torch,
   Thatch Shelter, Palisade Wall, Rain Collector, Signal Fire)
 - **Q** — eat, **C** — cook meat at a fire, **Shift** — sprint, **M** — mute
+- **P** — pause (Esc resumes), **X** — demolish the nearest structure
+  (half its cost refunded; a misplaced Signal Fire can always be rebuilt)
+
+Placement is validated: structures need dry island land within reach,
+clear of the pond, the sea and anything already standing there. The
+placement ghost rings green on a valid spot and red on a refused one.
 
 ## The island
 
@@ -48,5 +54,6 @@ code-drawn fallbacks), `shots.js` (screenshot staging), and `main.js`
 (boot and the game loop).
 
 Screenshots are genuine renders of the running game, staged with
-`?shot=1..4`. Art assets live in `game/assets/`; the game falls back to
-hand-drawn canvas art for any asset that is missing.
+`?shot=1..4`. All art is hand-drawn canvas code; `art.js` can load
+painted sprite sheets from `game/assets/` when they are listed in its
+manifest, and falls back to the canvas art for any slot without one.

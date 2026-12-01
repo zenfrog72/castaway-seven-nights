@@ -164,20 +164,46 @@ async function loadProps(src, names) {
   return findPropCrops(chromaKeyMagenta(img), names);
 }
 
+// Only files named here are ever requested. The game ships with
+// code-drawn art, so the manifest is empty and the console stays
+// clean; when painted assets land in game/assets/, list their file
+// names here and they take over slot by slot (fallbacks remain).
+const ASSET_FILES = [];
+
+const SHEET_LAYOUTS = {
+  "survivor.png": { cols: 4, rows: 2, count: 8, slot: "survivorFrames" },
+  "wolf.png": { cols: 3, rows: 2, count: 6, slot: "wolfFrames" },
+  "boar.png": { cols: 3, rows: 2, count: 6, slot: "boarFrames" },
+  "rabbit.png": { cols: 2, rows: 2, count: 4, slot: "rabbitFrames" },
+};
+
+const PROP_LAYOUTS = {
+  "props.png": { names: ["palm", "tree", "bush", "rocks", "mushrooms", "grass", "driftwood"], slot: "propCrops" },
+  "structures.png": { names: ["campfire", "shelter", "palisade", "collector", "signal"], slot: "structureCrops" },
+};
+
+const IMAGE_SLOTS = {
+  "backdrop-day.png": "backdropDay",
+  "backdrop-dusk.png": "backdropDusk",
+  "backdrop-storm.png": "backdropStorm",
+  "keyart.png": "keyart",
+};
+
 export async function loadAllArt() {
   const base = "assets/";
-  const jobs = [
-    loadSheet(base + "survivor.png", 4, 2, 8).then((f) => { Art.survivorFrames = f; }),
-    loadSheet(base + "wolf.png", 3, 2, 6).then((f) => { Art.wolfFrames = f; }),
-    loadSheet(base + "boar.png", 3, 2, 6).then((f) => { Art.boarFrames = f; }),
-    loadSheet(base + "rabbit.png", 2, 2, 4).then((f) => { Art.rabbitFrames = f; }),
-    loadProps(base + "props.png", ["palm", "tree", "bush", "rocks", "mushrooms", "grass", "driftwood"]).then((f) => { Art.propCrops = f; }),
-    loadProps(base + "structures.png", ["campfire", "shelter", "palisade", "collector", "signal"]).then((f) => { Art.structureCrops = f; }),
-    loadImage(base + "backdrop-day.png").then((i) => { Art.backdropDay = i; if (i) Art.loadedCount++; }),
-    loadImage(base + "backdrop-dusk.png").then((i) => { Art.backdropDusk = i; if (i) Art.loadedCount++; }),
-    loadImage(base + "backdrop-storm.png").then((i) => { Art.backdropStorm = i; if (i) Art.loadedCount++; }),
-    loadImage(base + "keyart.png").then((i) => { Art.keyart = i; if (i) Art.loadedCount++; }),
-  ];
+  const jobs = [];
+  for (const file of ASSET_FILES) {
+    if (SHEET_LAYOUTS[file]) {
+      const s = SHEET_LAYOUTS[file];
+      jobs.push(loadSheet(base + file, s.cols, s.rows, s.count).then((f) => { Art[s.slot] = f; }));
+    } else if (PROP_LAYOUTS[file]) {
+      const p = PROP_LAYOUTS[file];
+      jobs.push(loadProps(base + file, p.names).then((f) => { Art[p.slot] = f; }));
+    } else if (IMAGE_SLOTS[file]) {
+      const slot = IMAGE_SLOTS[file];
+      jobs.push(loadImage(base + file).then((i) => { Art[slot] = i; if (i) Art.loadedCount++; }));
+    }
+  }
   await Promise.allSettled(jobs);
   return Art;
 }

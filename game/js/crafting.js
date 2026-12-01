@@ -1,5 +1,7 @@
+// makefun anchor b2bbd91bed1fb4b74edf557ff456a5452e9a604c round 34437219
 // crafting.js — recipes and building: every craft answers a named danger.
 import { Art, drawCropAtFeet } from "./art.js";
+import { islandContains, POND } from "./world.js";
 import { spawnPickupPopup, spawnParticles } from "./fx.js";
 import { playCraft, playBuild, playFireWhoosh, playPickup } from "./audio.js";
 
@@ -40,7 +42,7 @@ export function craftRecipe(G, id) {
   const p = G.player;
   if (id === "axe" && p.hasAxe) { spawnPickupPopup(G, p.x, p.y, "Axe already made", "#ffe9a8"); return false; }
   if (id === "spear" && p.hasSpear) { spawnPickupPopup(G, p.x, p.y, "Spear already made", "#ffe9a8"); return false; }
-  if (id === "signal" && G.signalFire) { spawnPickupPopup(G, p.x, p.y, "Signal Fire built!", "#ffe9a8"); return false; }
+  if (id === "signal" && G.signalFire) { spawnPickupPopup(G, p.x, p.y, "Signal Fire built! (X demolishes)", "#ffe9a8"); return false; }
   if (!canAfford(G, recipe)) {
     spawnPickupPopup(G, p.x, p.y, "Need " + costText(recipe), "#ff9d8a");
     return false;
@@ -62,8 +64,57 @@ export function craftRecipe(G, id) {
 
 export function placementPoint(G) {
   const p = G.player;
-  if (G.mouse.active) return { x: G.cam.x + G.mouse.x / G.zoom, y: G.cam.y + G.mouse.y / G.zoom };
+  // The pointer steers placement while it is in use (or while placing,
+  // so a parked cursor still shows where the ghost will land); keyboard
+  // placement lands in front of the survivor's facing.
+  const mouseFresh = G.mouse.active && (G.time - (G.mouse.lastMoveT || 0)) < 2.5;
+  if (G.mouse.active && (mouseFresh || G.placing)) return { x: G.cam.x + G.mouse.x / G.zoom, y: G.cam.y + G.mouse.y / G.zoom };
   return { x: p.x + p.aimX * 90, y: p.y + p.aimY * 70 };
+}
+
+// Ground footprint radius per structure, used for overlap checks.
+export function structureFootprint(id) {
+  if (id === "shelter") return 72;
+  if (id === "signal") return 56;
+  if (id === "palisade") return 44;
+  if (id === "campfire") return 38;
+  return 30; // collector
+}
+
+// A build spot is valid only on dry island land within reach of the
+// survivor, clear of water and of everything already standing there.
+// This is what keeps a Signal Fire out of the sea: an unreachable
+// signal would make the run unwinnable.
+export function validatePlacement(G, id, pt) {
+  const p = G.player;
+  const reach = Math.hypot(pt.x - p.x, pt.y - p.y);
+  if (reach > 260) return { ok: false, reason: "Too far — move closer" };
+  if (reach < 24) return { ok: false, reason: "Too close — step back" };
+  if (!islandContains(pt.x, pt.y, 44)) return { ok: false, reason: "Can't build in the sea" };
+  const pondDx = (pt.x - POND.x) / (POND.rx + 24);
+  const pondDy = (pt.y - POND.y) / (POND.ry + 24);
+  if (pondDx * pondDx + pondDy * pondDy < 1) return { ok: false, reason: "Can't build in water" };
+  const fp = structureFootprint(id);
+  const clashCircle = (x, y, r) => Math.hypot(pt.x - x, pt.y - y) < fp + r - 8;
+  for (const f of G.fires) if (clashCircle(f.x, f.y, 36)) return { ok: false, reason: "Blocked — something stands there" };
+  for (const s of G.shelters) if (clashCircle(s.x, s.y, 68)) return { ok: false, reason: "Blocked — something stands there" };
+  for (const c of G.collectors) if (clashCircle(c.x, c.y, 28)) return { ok: false, reason: "Blocked — something stands there" };
+  if (G.signalFire && clashCircle(G.signalFire.x, G.signalFire.y, 54)) return { ok: false, reason: "Blocked — something stands there" };
+  for (const w of G.walls) {
+    if (w.hp <= 0) continue;
+    if (id === "palisade") {
+      const horizontal = Math.abs(p.aimX) >= Math.abs(p.aimY);
+      const nw = horizontal ? 88 : 26, nh = horizontal ? 26 : 88;
+      // Wall segments may sit end to end, but never on top of each other.
+      if (Math.abs(pt.x - w.x) < (nw + w.w) / 2 - 2 && Math.abs(pt.y - w.y) < (nh + w.h) / 2 - 2) return { ok: false, reason: "Blocked — wall already there" };
+    } else if (Math.abs(pt.x - w.x) < w.w / 2 + fp * 0.5 && Math.abs(pt.y - w.y) < w.h / 2 + fp * 0.5) {
+      return { ok: false, reason: "Blocked — something stands there" };
+    }
+  }
+  for (const t of G.trees) if (!t.felled && clashCircle(t.x, t.y, 24)) return { ok: false, reason: "Blocked — clear the spot first" };
+  for (const r of G.rocks) if (!r.mined && clashCircle(r.x, r.y, 28)) return { ok: false, reason: "Blocked — clear the spot first" };
+  for (const b of G.bushes) if (clashCircle(b.x, b.y, 24)) return { ok: false, reason: "Blocked — clear the spot first" };
+  return { ok: true, reason: "Good spot" };
 }
 
 export function placeStructure(G) {
@@ -72,6 +123,13 @@ export function placeStructure(G) {
   const recipe = recipeById(id);
   if (!canAfford(G, recipe)) { G.placing = null; return false; }
   const pt = placementPoint(G);
+  const verdict = validatePlacement(G, id, pt);
+  if (!verdict.ok) {
+    // Refused: no cost paid, placement mode stays open so the player
+    // can slide the ghost to a valid spot.
+    spawnPickupPopup(G, pt.x, pt.y, verdict.reason, "#ff9d8a");
+    return false;
+  }
   payCost(G, recipe);
   if (id === "campfire") {
     G.fires.push({ x: pt.x, y: pt.y, fuel: 120, seed: Math.random() * 9 });
@@ -97,11 +155,41 @@ export function placeStructure(G) {
   return true;
 }
 
+// X tears down the nearest structure and refunds half its cost.
+// The safety net for building mistakes — above all a Signal Fire in
+// the wrong place can always be demolished and rebuilt.
+export function demolishNearest(G) {
+  const p = G.player;
+  if (p.dead || G.over) return false;
+  let best = null;
+  const consider = (kind, obj, x, y, label) => {
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d <= 130 && (!best || d < best.d)) best = { kind, obj, x, y, label, d };
+  };
+  for (const f of G.fires) consider("campfire", f, f.x, f.y, "Campfire");
+  for (const s of G.shelters) consider("shelter", s, s.x, s.y, "Shelter");
+  for (const w of G.walls) if (w.hp > 0) consider("palisade", w, w.x, w.y, "Palisade");
+  for (const c of G.collectors) consider("collector", c, c.x, c.y, "Rain Collector");
+  if (G.signalFire) consider("signal", G.signalFire, G.signalFire.x, G.signalFire.y, "Signal Fire");
+  if (!best) { spawnPickupPopup(G, p.x, p.y, "Nothing to demolish here", "#ff9d8a"); return false; }
+  if (best.kind === "campfire") G.fires = G.fires.filter((f) => f !== best.obj);
+  else if (best.kind === "shelter") G.shelters = G.shelters.filter((s) => s !== best.obj);
+  else if (best.kind === "palisade") G.walls = G.walls.filter((w) => w !== best.obj);
+  else if (best.kind === "collector") G.collectors = G.collectors.filter((c) => c !== best.obj);
+  else if (best.kind === "signal") G.signalFire = null;
+  const recipe = recipeById(best.kind);
+  if (recipe) for (const k of Object.keys(recipe.cost)) G.inv[k] += Math.floor(recipe.cost[k] / 2);
+  spawnPickupPopup(G, best.x, best.y, best.label + " demolished", "#ffd9a8");
+  spawnParticles(G, best.x, best.y - 14, 14, { color: "#b07a3f", speed: 130, gravity: 300, kind: "chip", size: 5 });
+  playBuild();
+  return true;
+}
+
 export function cookMeatAtFire(G) {
   const p = G.player;
-  if (G.inv.rawMeat <= 0) return false;
+  if (G.inv.rawMeat <= 0) { spawnPickupPopup(G, p.x, p.y, "No raw meat — hunt a rabbit", "#ff9d8a"); return false; }
   const nearFire = G.fires.some((f) => f.fuel > 0 && Math.hypot(p.x - f.x, p.y - f.y) < 120);
-  if (!nearFire) return false;
+  if (!nearFire) { spawnPickupPopup(G, p.x, p.y, "Need a lit fire to cook", "#ff9d8a"); return false; }
   G.inv.rawMeat--;
   G.inv.cookedMeat++;
   G.stats.mealsCooked++;
@@ -389,8 +477,9 @@ export function drawSignalFire(G, ctx) {
 export function drawPlacementGhost(G, ctx) {
   if (!G.placing) return;
   const pt = placementPoint(G);
+  const verdict = validatePlacement(G, G.placing, pt);
   ctx.save();
-  ctx.globalAlpha = 0.62;
+  ctx.globalAlpha = verdict.ok ? 0.62 : 0.4;
   const fake = { x: pt.x, y: pt.y, fuel: 100, seed: 1 };
   if (G.placing === "campfire") drawFire(G, ctx, fake, false);
   else if (G.placing === "shelter") drawShelter(G, ctx, fake);
@@ -405,8 +494,19 @@ export function drawPlacementGhost(G, ctx) {
     G.signalFire = keep;
   }
   ctx.globalAlpha = 1;
-  ctx.strokeStyle = "#ffe98a";
-  ctx.lineWidth = 2.5;
+  if (!verdict.ok) {
+    // Red wash + cross: this spot will refuse the build.
+    ctx.fillStyle = "rgba(220,50,35,0.30)";
+    ctx.beginPath(); ctx.ellipse(pt.x, pt.y + 4, 48, 20, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#ff5147";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(pt.x - 16, pt.y - 22); ctx.lineTo(pt.x + 16, pt.y + 10);
+    ctx.moveTo(pt.x + 16, pt.y - 22); ctx.lineTo(pt.x - 16, pt.y + 10);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = verdict.ok ? "#7dff8a" : "#ff5147";
+  ctx.lineWidth = 3;
   ctx.setLineDash([7, 6]);
   ctx.beginPath(); ctx.ellipse(pt.x, pt.y + 6, 44, 15, 0, 0, Math.PI * 2); ctx.stroke();
   ctx.setLineDash([]);
