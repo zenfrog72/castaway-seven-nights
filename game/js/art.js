@@ -123,10 +123,33 @@ export function findPropCrops(sheet, names) {
     }
     if (area >= 12) boxes.push({ minX, minY, maxX, maxY, area });
   }
+  // One painted prop can shed satellite clusters under step-6
+  // sampling (berries on thin stems, frond tips, mushroom caps).
+  // Merge clusters whose boxes sit within two grid cells of each
+  // other; separate props are spaced far wider than that.
+  let merged = boxes;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    const out = [];
+    for (const b of merged) {
+      const hit = out.find((m) => b.minX - 2 <= m.maxX && b.maxX + 2 >= m.minX && b.minY - 2 <= m.maxY && b.maxY + 2 >= m.minY);
+      if (hit) {
+        hit.minX = Math.min(hit.minX, b.minX);
+        hit.minY = Math.min(hit.minY, b.minY);
+        hit.maxX = Math.max(hit.maxX, b.maxX);
+        hit.maxY = Math.max(hit.maxY, b.maxY);
+        changed = true;
+      } else {
+        out.push({ minX: b.minX, minY: b.minY, maxX: b.maxX, maxY: b.maxY, area: b.area });
+      }
+    }
+    merged = out;
+  }
   // Reading order: group into row bands by vertical overlap, then left→right.
-  boxes.sort((a, b) => (a.minY - b.minY) || (a.minX - b.minX));
+  merged.sort((a, b) => (a.minY - b.minY) || (a.minX - b.minX));
   const rows = [];
-  for (const b of boxes) {
+  for (const b of merged) {
     const row = rows.find((r) => b.minY < r.maxY && b.maxY > r.minY);
     if (row) { row.items.push(b); row.maxY = Math.max(row.maxY, b.maxY); row.minY = Math.min(row.minY, b.minY); }
     else rows.push({ minY: b.minY, maxY: b.maxY, items: [b] });
@@ -164,11 +187,22 @@ async function loadProps(src, names) {
   return findPropCrops(chromaKeyMagenta(img), names);
 }
 
-// Only files named here are ever requested. The game ships with
-// code-drawn art, so the manifest is empty and the console stays
-// clean; when painted assets land in game/assets/, list their file
-// names here and they take over slot by slot (fallbacks remain).
-const ASSET_FILES = [];
+// Only files named here are ever requested. The painted asset pack
+// lives in game/assets/ (Gemini sheets, keyed and sliced by the art
+// pipeline); every slot keeps its code-drawn fallback, so deleting
+// a file simply hands that slot back to the fallback drawing.
+const ASSET_FILES = [
+  "survivor.png",
+  "wolf.png",
+  "boar.png",
+  "rabbit.png",
+  "props.png",
+  "structures.png",
+  "backdrop-day.png",
+  "backdrop-dusk.png",
+  "backdrop-storm.png",
+  "keyart.png",
+];
 
 const SHEET_LAYOUTS = {
   "survivor.png": { cols: 4, rows: 2, count: 8, slot: "survivorFrames" },
@@ -223,4 +257,23 @@ export function drawFrameAtFeet(ctx, frame, x, y, targetH, flip) {
 
 export function drawCropAtFeet(ctx, crop, x, y, targetH) {
   return drawFrameAtFeet(ctx, crop, x, y, targetH, false);
+}
+
+// Draw a frame scaled by a reference frame's height, so the body
+// keeps one size across poses: a raised axe or a stretched lunge
+// must not shrink the creature wearing it. Feet stay at (x, y);
+// anchorFrac (0..1 across the frame) pins the body's own center to
+// x for poses whose mass sits off-center, like a spear thrust.
+export function drawSpriteAtFeet(ctx, frame, x, y, targetH, refH, flip, anchorFrac) {
+  if (!frame) return false;
+  const scale = targetH / (refH || frame.height);
+  const w = frame.width * scale;
+  const h = frame.height * scale;
+  const a = anchorFrac == null ? 0.5 : anchorFrac;
+  ctx.save();
+  ctx.translate(x, y);
+  if (flip) ctx.scale(-1, 1);
+  ctx.drawImage(frame, -w * a, -h, w, h);
+  ctx.restore();
+  return true;
 }

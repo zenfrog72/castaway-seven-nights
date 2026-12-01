@@ -1,5 +1,5 @@
 // player.js — the castaway: movement, survival stats, gathering, drawing.
-import { Art, drawFrameAtFeet } from "./art.js";
+import { Art, drawSpriteAtFeet } from "./art.js";
 import { islandContains, POND, isNightHour } from "./world.js";
 import { spawnFootstepDust, spawnPickupPopup } from "./fx.js";
 import { playEat, playDrink } from "./audio.js";
@@ -232,6 +232,8 @@ export function playerFrameIndex(G) {
   const p = G.player;
   if (p.hurtT > 0.3) return 5;
   if (p.eatT > 0) return 6;
+  // Rescue moment: the raised-axe pose reads as triumph at the boat.
+  if (p.waving) return 3;
   if (p.swingT > 0) return p.swingKind === "spear" ? 4 : 3;
   if (p.moving) return (Math.floor(p.walkPh / Math.PI) % 2 === 0) ? 1 : 2;
   return 0;
@@ -243,10 +245,16 @@ export function drawPlayer(G, ctx) {
   ctx.fillStyle = "rgba(20,40,16,0.3)";
   ctx.beginPath(); ctx.ellipse(p.x + 3, p.y + 6, 22, 7, 0, 0, Math.PI * 2); ctx.fill();
   const frames = Art.survivorFrames;
-  const frame = frames ? frames[playerFrameIndex(G)] : null;
+  const frameIdx = playerFrameIndex(G);
+  const frame = frames ? frames[frameIdx] : null;
   if (frame) {
     if (p.hurtT > 0.3) ctx.filter = "brightness(1.7) saturate(0.4)";
-    drawFrameAtFeet(ctx, frame, p.x, p.y + 8, 130, p.face < 0);
+    // Scale by the idle frame so the body never pops between poses;
+    // the spear thrust anchors on the body, not the frame center,
+    // so the tip reaches its target instead of shifting the man.
+    const refH = frames[0] ? frames[0].height : frame.height;
+    const anchor = frameIdx === 4 ? 0.3 : 0.5;
+    drawSpriteAtFeet(ctx, frame, p.x, p.y + 8, 148, refH, p.face < 0, anchor);
     ctx.filter = "none";
     if (p.torchT > 0) drawHeldTorch(G, ctx, p.x + p.face * 34, p.y - 46);
     ctx.restore();

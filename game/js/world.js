@@ -232,10 +232,15 @@ export function drawGround(G, ctx) {
     : isDuskHour(G.hour) || isNightHour(G.hour)
       ? (Art.backdropDusk || Art.backdropDay)
       : Art.backdropDay;
+  // The painted clearing is pond-aligned with feathered edges in
+  // the asset pipeline, so it lies over the code terrain: the
+  // island rim and sea show through the feather, and the painted
+  // pond sits exactly on the game's pond.
+  if (G.terrainCanvas) {
+    ctx.drawImage(G.terrainCanvas, 0, 0);
+  }
   if (backdrop) {
     ctx.drawImage(backdrop, 0, 0, WORLD_W, WORLD_H);
-  } else if (G.terrainCanvas) {
-    ctx.drawImage(G.terrainCanvas, 0, 0);
   }
   // Pond ripples (rain makes many more).
   ctx.save();

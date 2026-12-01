@@ -485,9 +485,11 @@ export function drawHud(G, ctx) {
   drawDayClock(G, ctx);
   drawObjective(G, ctx);
   drawGameTitle(G, ctx);
-  drawGoalsChecklist(G, ctx);
+  // On the rescue screen the progress card already lists the
+  // finished plan; the checklist would only repeat it.
+  if (!G.won) drawGoalsChecklist(G, ctx);
   drawHotbar(G, ctx);
-  drawCraftMenu(G, ctx);
+  if (!G.hideCraftMenu) drawCraftMenu(G, ctx);
   drawDangerMarkers(G, ctx);
   drawPlacementCard(G, ctx);
   drawInteractPrompt(G, ctx);

@@ -71,6 +71,7 @@ export function stageShot(G, shot) {
   G.rabbits = [];
   G.boat = null;
   G.progressCard = false;
+  G.hideCraftMenu = false;
   G.placing = null;
   G.mouse.active = false;
   G.prompt = "";
@@ -103,6 +104,9 @@ export function stageShot(G, shot) {
 // Shot 1 — COVER: dusk at Ember Cove, spear thrust connecting with a
 // lunging wolf beside the campfire; pack circling; base behind.
 function stageSpearAtDusk(G) {
+  // The cover is a fight, not a menu: the craft panel belongs to
+  // shot 2, where building is the subject.
+  G.hideCraftMenu = true;
   G.day = 3;
   // 19:24 — past the 19:00 nightfall, so the clock reads "Night 3"
   // in agreement with the banner.
@@ -112,7 +116,9 @@ function stageSpearAtDusk(G) {
   // Fire between the lunging wolf and the survivor, flame in clear
   // view; shelter roof layered above the hurt wolf's back.
   G.fires = [{ x: CAMP.x - 95, y: CAMP.y + 55, fuel: 240, seed: 3 }];
-  G.shelters = [{ x: CAMP.x + 150, y: CAMP.y - 30 }];
+  // Painted shelter is wider than the code-drawn one; pulled left
+  // so its roof stays inside the frame behind the hurt wolf.
+  G.shelters = [{ x: CAMP.x + 105, y: CAMP.y - 35 }];
   // Wall beside the survivor, low in frame: built proof without
   // covering his legs or the flame.
   G.walls = [{ x: CAMP.x - 155, y: CAMP.y + 100, w: 88, h: 26, hp: 50, maxHp: 50 }];
@@ -121,7 +127,7 @@ function stageSpearAtDusk(G) {
   addTree(G, CAMP.x + 230, CAMP.y - 120, "palm");
   addTree(G, CAMP.x + 190, CAMP.y + 50, "tree");
   G.bushes.push({ x: CAMP.x - 175, y: CAMP.y + 35, berries: 3, regrowT: 0, seed: 5 });
-  G.rocks.push({ x: CAMP.x + 210, y: CAMP.y - 60, hp: 5, maxHp: 5, seed: 4, mined: false, respawnT: 0 });
+  G.rocks.push({ x: CAMP.x + 160, y: CAMP.y - 25, hp: 5, maxHp: 5, seed: 4, mined: false, respawnT: 0 });
   setSurvivor(G, CAMP.x - 60, CAMP.y + 40, { hp: 72, hunger: 58, thirst: 64, stamina: 81, spear: true, face: 1 });
   setInventory(G, { wood: 9, stone: 5, fiber: 7, berries: 3, rawMeat: 2, cookedMeat: 1 });
   G.player.swingT = 0.2;
@@ -129,7 +135,9 @@ function stageSpearAtDusk(G) {
   // Hurt wolf low-right so its head and eyes clear the survivor and
   // meet the spear tip.
   addWolfAt(G, CAMP.x + 95, CAMP.y + 55, -1, "hurt", 23);
-  addWolfAt(G, CAMP.x - 195, CAMP.y - 5, 1, "lunge");
+  // Painted wolves are broader than the code-drawn ones; the lunger
+  // steps in from the frame edge so its whole body reads.
+  addWolfAt(G, CAMP.x - 150, CAMP.y + 5, 1, "lunge");
   // Third wolf off-frame top-right; its edge marker lands clear of
   // the CRAFT & BUILD panel (markers also avoid panels in hud.js).
   addWolfAt(G, CAMP.x + 340, CAMP.y - 120, -1, "circle");
@@ -138,8 +146,9 @@ function stageSpearAtDusk(G) {
   spawnPickupPopup(G, CAMP.x - 120, CAMP.y - 10, "Spear hit!", "#ffe9a8");
   G.stats.wolvesDriven = 2;
   // Focused high so the survivor's head clears the banner and his
-  // full height reads over half the frame.
-  setCamera(G, CAMP.x + 5, CAMP.y - 52, 2.75);
+  // full height reads over half the frame; nudged left so the
+  // lunging wolf and the hurt wolf both fit inside the frame.
+  setCamera(G, CAMP.x - 25, CAMP.y - 52, 2.75);
   showBanner(G, "NIGHT 3 — THE PACK IS HUNTING", "Ember Cove · 2/3 wolves driven off · stay in the firelight", 99);
   G.bannerT = 99;
 }
@@ -209,7 +218,7 @@ function stageStormDefense(G) {
   clearArea(G, CAMP.x, CAMP.y, 400);
   // Fire close enough that its light reaches the boar at the wall.
   G.fires = [{ x: CAMP.x - 15, y: CAMP.y - 25, fuel: 90, seed: 7 }];
-  G.shelters = [{ x: CAMP.x + 50, y: CAMP.y - 60 }];
+  G.shelters = [{ x: CAMP.x + 30, y: CAMP.y - 55 }];
   G.walls = [
     { x: CAMP.x - 115, y: CAMP.y + 56, w: 88, h: 26, hp: 34, maxHp: 50 },
     { x: CAMP.x - 27, y: CAMP.y + 56, w: 88, h: 26, hp: 50, maxHp: 50 },
@@ -223,15 +232,17 @@ function stageStormDefense(G) {
   G.player.swingT = 0.2;
   G.player.swingKind = "spear";
   G.boars.push({
-    x: CAMP.x - 210, y: CAMP.y + 15, vx: 430, vy: 0, face: 1,
+    x: CAMP.x - 195, y: CAMP.y + 15, vx: 430, vy: 0, face: 1,
     hp: 52, maxHp: 70, state: "charge", wanderT: 0, telegraphT: 0,
     chargeT: 0.35, chargeDx: 1, chargeDy: 0.04, restT: 0, runPh: 4.2,
     hurtT: 0, kbX: 0, kbY: 0, dead: false, snortT: 0,
   });
   // Left wolf high and clear of the boar so the two read as separate
   // silhouettes; right wolf at the firelight edge, eyes in frame.
-  addWolfAt(G, CAMP.x - 245, CAMP.y - 60, 1, "circle");
-  addWolfAt(G, CAMP.x + 115, CAMP.y - 30, -1, "circle");
+  // Both stepped in a little: painted wolves are broader and would
+  // otherwise clip the frame edges.
+  addWolfAt(G, CAMP.x - 215, CAMP.y - 50, 1, "circle");
+  addWolfAt(G, CAMP.x + 70, CAMP.y - 30, -1, "circle");
   spawnParticles(G, CAMP.x - 155, CAMP.y + 15, 12, { color: "#b07a3f", speed: 190, gravity: 420, kind: "chip", size: 5 });
   spawnHitSparks(G, CAMP.x - 155, CAMP.y + 20);
   // Numeral well inside the frame (fx also clamps floating text).
@@ -257,7 +268,7 @@ function stageRescueDawn(G) {
   clearArea(G, sx, sy, 380);
   G.fires = [{ x: sx + 40, y: sy + 120, fuel: 180, seed: 4 }];
   // Shelter above the progress card, fully visible.
-  G.shelters = [{ x: sx - 135, y: sy - 115 }];
+  G.shelters = [{ x: sx - 135, y: sy - 103 }];
   G.walls = [
     { x: sx - 20, y: sy + 50, w: 88, h: 26, hp: 50, maxHp: 50 },
     // Damaged wall shifted right/down so its WALL label clears the

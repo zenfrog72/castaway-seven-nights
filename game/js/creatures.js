@@ -1,5 +1,5 @@
 // creatures.js — wolf pack, bramble boar, rabbits: two threats, two counters.
-import { Art, drawFrameAtFeet } from "./art.js";
+import { Art, drawSpriteAtFeet } from "./art.js";
 import { isNightHour, islandContains } from "./world.js";
 import { hurtPlayer } from "./player.js";
 import { spawnBloodPuff, spawnDamageNumber, spawnHitSparks, spawnPickupPopup } from "./fx.js";
@@ -298,7 +298,8 @@ export function drawWolf(G, ctx, w) {
   const frame = frames ? frames[idx] : null;
   if (frame) {
     if (w.hurtT > 0.15) ctx.filter = "brightness(1.8) saturate(0.3)";
-    drawFrameAtFeet(ctx, frame, w.x, w.y + 10, 132, w.face < 0);
+    const refH = frames[4] ? frames[4].height : frame.height;
+    drawSpriteAtFeet(ctx, frame, w.x, w.y + 10, 146, refH, w.face < 0);
     ctx.filter = "none";
     drawGlowingEyes(G, ctx, w.x + w.face * 46, w.y - 72);
     ctx.restore();
@@ -392,8 +393,20 @@ export function drawBoar(G, ctx, b) {
   else if (Math.hypot(b.vx, b.vy) > 24) idx = Math.floor(b.runPh / 2.4) % 2;
   const frame = frames ? frames[idx] : null;
   if (frame) {
-    if (b.hurtT > 0.15) ctx.filter = "brightness(1.8) saturate(0.3)";
-    drawFrameAtFeet(ctx, frame, b.x, b.y + 10, 134, b.face < 0);
+    const refH = frames[4] ? frames[4].height : frame.height;
+    if (b.hurtT > 0.15) {
+      ctx.filter = "brightness(1.8) saturate(0.3)";
+    } else if (isNightHour(G.hour) || G.weather === "storm") {
+      // Warm rim pass toward the survivor's firelight, so the dark
+      // boar keeps its own silhouette against night ground.
+      ctx.save();
+      ctx.globalAlpha = 0.38;
+      ctx.filter = "brightness(2.1) saturate(0.5) sepia(0.35)";
+      const rimSide = G.player.x > b.x ? 2 : -2;
+      drawSpriteAtFeet(ctx, frame, b.x + rimSide, b.y + 7, 146, refH, b.face < 0);
+      ctx.restore();
+    }
+    drawSpriteAtFeet(ctx, frame, b.x, b.y + 10, 146, refH, b.face < 0);
     ctx.filter = "none";
     if (b.state === "telegraph") drawTelegraphMark(ctx, b);
     ctx.restore();
@@ -502,7 +515,8 @@ export function drawRabbit(G, ctx, r) {
   const frame = frames ? frames[idx] : null;
   const hopLift = Math.hypot(r.vx, r.vy) > 30 ? Math.abs(Math.sin(r.runPh)) * 7 : 0;
   if (frame) {
-    drawFrameAtFeet(ctx, frame, r.x, r.y + 4 - hopLift, 44, r.face < 0);
+    const refH = frames[2] ? frames[2].height : frame.height;
+    drawSpriteAtFeet(ctx, frame, r.x, r.y + 4 - hopLift, 48, refH, r.face < 0);
     ctx.restore();
     return;
   }

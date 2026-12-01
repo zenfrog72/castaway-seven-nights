@@ -234,7 +234,10 @@ export function drawFire(G, ctx, f, big) {
   ctx.beginPath(); ctx.ellipse(f.x + 3, f.y + 7, big ? 52 : 34, big ? 14 : 9, 0, 0, Math.PI * 2); ctx.fill();
   const crop = Art.structureCrops ? (big ? Art.structureCrops.signal : Art.structureCrops.campfire) : null;
   if (crop) {
-    drawCropAtFeet(ctx, crop, f.x, f.y + 12, big ? 150 : 92);
+    // The painted flame breathes: a whisper of scale flicker while
+    // lit, on top of the ember particles and light-radius pulse.
+    const breathe = f.fuel > 0 ? 1 + Math.sin(G.time * 11 + (f.seed || 0)) * 0.03 : 1;
+    drawCropAtFeet(ctx, crop, f.x, f.y + 12, (big ? 150 : 92) * breathe);
     if (f.fuel <= 0 && !big) {
       ctx.fillStyle = "rgba(40,40,50,0.45)";
       ctx.beginPath(); ctx.ellipse(f.x, f.y - 22, 30, 20, 0, 0, Math.PI * 2); ctx.fill();
@@ -337,7 +340,17 @@ export function drawPalisade(G, ctx, w) {
   ctx.fillStyle = "rgba(15,25,14,0.3)";
   ctx.beginPath(); ctx.ellipse(w.x + 3, w.y + 9, w.w / 2, 9, 0, 0, Math.PI * 2); ctx.fill();
   if (Art.structureCrops && Art.structureCrops.palisade) {
-    drawCropAtFeet(ctx, Art.structureCrops.palisade, w.x, w.y + 12, 96);
+    if (w.w > w.h) {
+      drawCropAtFeet(ctx, Art.structureCrops.palisade, w.x, w.y + 12, 96);
+    } else {
+      // North-south wall: turn the painted segment end-on, the same
+      // quarter-turn the code-drawn stakes use below.
+      ctx.save();
+      ctx.translate(w.x, w.y + 12);
+      ctx.rotate(Math.PI / 2);
+      drawCropAtFeet(ctx, Art.structureCrops.palisade, 0, 48, 96);
+      ctx.restore();
+    }
     drawWallHpNumeral(G, ctx, w); // damaged walls show their strength
     ctx.restore();
     return;
@@ -432,7 +445,27 @@ export function drawSignalFire(G, ctx) {
   ctx.beginPath(); ctx.ellipse(s.x + 4, s.y + 9, 60, 14, 0, 0, Math.PI * 2); ctx.fill();
   if (Art.structureCrops && Art.structureCrops.signal) {
     drawCropAtFeet(ctx, Art.structureCrops.signal, s.x, s.y + 14, 170);
-    if (!s.lit) {
+    if (s.lit) {
+      // The painted pyre is unlit; the living flame is drawn over it.
+      const flick = Math.sin(G.time * 9) * 5;
+      ctx.save();
+      ctx.translate(s.x, s.y - 56);
+      const flame = (w, h, col, off) => {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(-w, 0);
+        ctx.quadraticCurveTo(-w * 0.4 + off, -h * 0.6, off, -h);
+        ctx.quadraticCurveTo(w * 0.5 + off, -h * 0.55, w, 0);
+        ctx.quadraticCurveTo(0, 10, -w, 0);
+        ctx.fill();
+      };
+      flame(36, 120 + flick, "#ff7a26", flick * 0.4);
+      flame(24, 90 + flick, "#ffa63d", flick * 0.3);
+      flame(13, 58 + flick * 0.6, "#ffe98a", flick * 0.2);
+      ctx.fillStyle = "rgba(255,180,80,0.15)";
+      ctx.beginPath(); ctx.arc(0, -34, 102, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    } else {
       ctx.fillStyle = "rgba(40,40,55,0.4)";
       ctx.beginPath(); ctx.ellipse(s.x, s.y - 40, 44, 30, 0, 0, Math.PI * 2); ctx.fill();
     }
