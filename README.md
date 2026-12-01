@@ -2,7 +2,7 @@
 
 [![make.fun](https://make.fun/badge/best-survival-game-20261130-2200.svg)](https://make.fun/bounty/best-survival-game-20261130-2200)
 [![rank](https://make.fun/badge/best-survival-game-20261130-2200/zenfrog72/castaway-seven-nights/rank.svg)](https://make.fun/bounty/best-survival-game-20261130-2200)
-[![reward](https://make.fun/badge/best-survival-game-20261130-2200/reward.svg)](https://make.fun/bounty/best-survival-game-20261130-2200)
+[![reward](https://make.fun/badge/best-survival-game-20261130-2200/zenfrog72/castaway-seven-nights/reward.svg)](https://make.fun/bounty/best-survival-game-20261130-2200)
 
 A survival game built for the make.fun bounty
 [Make the best survival game](https://make.fun/bounty/best-survival-game-20261130-2200).
